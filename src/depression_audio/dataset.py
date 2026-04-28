@@ -163,22 +163,68 @@ class DaicWozSegmentDataset(Dataset):
             segment = torch.nn.functional.pad(segment, (0, target_samples - segment.shape[1]))
         return segment[:, :target_samples]
 
+    def _crop_participant_window_preserve_gaps(
+        self,
+        waveform: torch.Tensor,
+        audio_path: str,
+        start_sec: float,
+        duration_sec: float,
+        sample_rate: int,
+        group_index: int,
+    ) -> torch.Tensor:
+        groups = self._participant_groups(audio_path)
+        source_segments = groups[group_index] if group_index < len(groups) else []
+        target_samples = int(round(duration_sec * sample_rate))
+        segment = waveform.new_zeros((1, target_samples))
+        if not source_segments:
+            return segment
+
+        window_start = source_segments[0][0] + start_sec
+        window_stop = window_start + duration_sec
+        for source_start, source_stop in source_segments:
+            overlap_start = max(window_start, source_start)
+            overlap_stop = min(window_stop, source_stop)
+            if overlap_stop <= overlap_start:
+                continue
+
+            source_left = int(round(overlap_start * sample_rate))
+            source_right = int(round(overlap_stop * sample_rate))
+            target_left = int(round((overlap_start - window_start) * sample_rate))
+            target_right = target_left + (source_right - source_left)
+            if target_left >= target_samples:
+                continue
+            target_right = min(target_right, target_samples)
+            source_right = source_left + (target_right - target_left)
+            if source_right > source_left:
+                segment[:, target_left:target_right] = waveform[:, source_left:source_right]
+        return segment
+
     def __getitem__(self, index: int):
         row = self.frame.iloc[index]
         sample_rate = int(self.audio_config["sample_rate"])
         audio_path = str(row["audio_path"])
         waveform = self._load_cached_waveform(audio_path, sample_rate)
         source = str(row.get("source", ""))
-        if source in {"participant", "participant_group"}:
-            group_index = int(row["group_index"]) if source == "participant_group" else None
-            waveform = self._crop_participant_window(
-                waveform,
-                audio_path=audio_path,
-                start_sec=float(row["start_sec"]),
-                duration_sec=float(row["duration_sec"]),
-                sample_rate=sample_rate,
-                group_index=group_index,
-            )
+        if source in {"participant", "participant_group", "participant_group_preserve_gaps"}:
+            group_index = int(row["group_index"]) if source != "participant" else None
+            if source == "participant_group_preserve_gaps":
+                waveform = self._crop_participant_window_preserve_gaps(
+                    waveform,
+                    audio_path=audio_path,
+                    start_sec=float(row["start_sec"]),
+                    duration_sec=float(row["duration_sec"]),
+                    sample_rate=sample_rate,
+                    group_index=int(row["group_index"]),
+                )
+            else:
+                waveform = self._crop_participant_window(
+                    waveform,
+                    audio_path=audio_path,
+                    start_sec=float(row["start_sec"]),
+                    duration_sec=float(row["duration_sec"]),
+                    sample_rate=sample_rate,
+                    group_index=group_index,
+                )
         else:
             waveform = crop_or_pad(
                 waveform,

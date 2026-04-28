@@ -1,0 +1,68 @@
+seed: 42
+
+paths:
+  daic_root: data/saifzaman123445/daicwoz/versions/2/daicwoz/daicwoz
+  manifest_dir: data/manifests
+  manifest_name: daic_woz_participant_grouped_preserve_gaps_segments.csv
+  output_dir: outputs_preserve_gaps_small_regularized
+
+audio:
+  sample_rate: 16000
+  segment_seconds: 5.0
+  hop_seconds: 2.5
+  participant_only: true
+  min_utterance_seconds: 0.2
+  participant_strategy: grouped_preserve_gaps
+  max_participant_gap_seconds: 2.0
+  min_group_seconds: 1.0
+  trim_silence: false
+  silence_threshold: 0.01
+  waveform_cache_size: 3
+
+features:
+  n_fft: 400
+  win_length: 400
+  hop_length: 160
+  n_mels: 64
+
+augmentation:
+  train_audio_augment: true
+  noise_std: 0.005
+  gain_min: 0.75
+  gain_max: 1.25
+  shift_max_seconds: 0.35
+  specaugment: true
+  time_mask_param: 48
+  freq_mask_param: 10
+  time_masks: 2
+  freq_masks: 2
+
+model:
+  cnn_channels: [16, 32, 64]
+  lstm_hidden_size: 64
+  lstm_layers: 1
+  dropout: 0.5
+
+aggregation:
+  method: top_k_mean
+  methods: [mean, median, top_k_mean]
+  top_k_fraction: 0.25
+
+training:
+  batch_size: 16
+  epochs: 50
+  learning_rate: 0.00008
+  weight_decay: 0.03
+  early_stopping_patience: 8
+  train_num_workers: 2
+  eval_num_workers: 0
+  sampler: subject_balanced
+  balanced_sampler: false
+  loss: focal
+  focal_gamma: 1.5
+  class_weighted_loss: false
+  min_recall_for_checkpoint: 0.75
+  threshold_min: 0.20
+  threshold_max: 0.80
+  threshold_steps: 61
+  device: auto

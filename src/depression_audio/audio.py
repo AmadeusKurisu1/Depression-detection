@@ -61,7 +61,14 @@ def audio_augment(
     max_shift = int(shift_max_seconds * sample_rate)
     if max_shift > 0:
         shift = random.randint(-max_shift, max_shift)
-        waveform = torch.roll(waveform, shifts=shift, dims=1)
+        shifted = torch.zeros_like(waveform)
+        if shift > 0:
+            shifted[:, shift:] = waveform[:, :-shift]
+        elif shift < 0:
+            shifted[:, :shift] = waveform[:, -shift:]
+        else:
+            shifted = waveform
+        waveform = shifted
 
     if noise_std > 0:
         waveform = waveform + torch.randn_like(waveform) * noise_std

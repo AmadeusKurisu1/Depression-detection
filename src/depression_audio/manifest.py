@@ -141,25 +141,32 @@ def iter_participant_segments(
     max_gap_seconds: float = 2.0,
     min_group_seconds: float = 1.0,
 ):
+    strategy = strategy.lower()
     for subject in subjects:
         transcript_path = subject.audio_path.with_name(f"{subject.subject_id}_TRANSCRIPT.csv")
         if not transcript_path.exists():
             continue
         utterances = load_participant_segments(transcript_path, min_utterance_seconds)
-        if strategy == "grouped":
+        if strategy in {"grouped", "grouped_preserve_gaps"}:
             groups = group_participant_segments(utterances, max_gap_seconds, min_group_seconds)
         else:
             groups = [utterances]
 
         segment_index = 0
         for group_index, group in enumerate(groups):
-            group_duration = sum(stop - start for start, stop in group)
-            if group_duration <= 0:
+            speech_duration = sum(stop - start for start, stop in group)
+            if speech_duration <= 0:
                 continue
-            if group_duration <= segment_seconds:
+            group_start = group[0][0]
+            group_stop = group[-1][1]
+            group_span = group_stop - group_start
+            windowable_duration = group_span if strategy == "grouped_preserve_gaps" else speech_duration
+            if windowable_duration <= 0:
+                continue
+            if windowable_duration <= segment_seconds:
                 starts = [0.0]
             else:
-                count = int(math.floor((group_duration - segment_seconds) / hop_seconds)) + 1
+                count = int(math.floor((windowable_duration - segment_seconds) / hop_seconds)) + 1
                 starts = [round(i * hop_seconds, 3) for i in range(count)]
 
             for start_sec in starts:
@@ -172,9 +179,19 @@ def iter_participant_segments(
                     "segment_index": segment_index,
                     "start_sec": start_sec,
                     "duration_sec": segment_seconds,
-                    "source": "participant_group" if strategy == "grouped" else "participant",
+                    "source": (
+                        "participant_group_preserve_gaps"
+                        if strategy == "grouped_preserve_gaps"
+                        else "participant_group"
+                        if strategy == "grouped"
+                        else "participant"
+                    ),
                     "group_index": group_index,
-                    "group_duration_sec": round(group_duration, 3),
+                    "group_duration_sec": round(windowable_duration, 3),
+                    "speech_duration_sec": round(speech_duration, 3),
+                    "group_start_sec": round(group_start, 3),
+                    "group_stop_sec": round(group_stop, 3),
+                    "speech_ratio": round(speech_duration / group_span, 6) if group_span > 0 else 0.0,
                 }
                 segment_index += 1
 

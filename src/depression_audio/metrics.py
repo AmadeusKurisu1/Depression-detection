@@ -5,6 +5,7 @@ from collections import defaultdict
 import numpy as np
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -15,17 +16,27 @@ from sklearn.metrics import (
 
 def binary_metrics(y_true: list[int], y_prob: list[float], threshold: float = 0.5) -> dict:
     y_pred = [1 if prob >= threshold else 0 for prob in y_prob]
+    matrix = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    tn, fp, fn, tp = matrix.ravel()
+    specificity = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+    recall = recall_score(y_true, y_pred, zero_division=0)
     metrics = {
         "accuracy": accuracy_score(y_true, y_pred),
         "precision": precision_score(y_true, y_pred, zero_division=0),
-        "recall": recall_score(y_true, y_pred, zero_division=0),
+        "recall": recall,
+        "specificity": specificity,
+        "balanced_accuracy": (recall + specificity) / 2.0,
         "f1": f1_score(y_true, y_pred, zero_division=0),
-        "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
+        "confusion_matrix": matrix.tolist(),
     }
     try:
         metrics["auc"] = roc_auc_score(y_true, y_prob)
     except ValueError:
         metrics["auc"] = float("nan")
+    try:
+        metrics["pr_auc"] = average_precision_score(y_true, y_prob)
+    except ValueError:
+        metrics["pr_auc"] = float("nan")
     return metrics
 
 

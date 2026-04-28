@@ -92,8 +92,11 @@ def threshold_sweep(table: pd.DataFrame, min_threshold: float, max_threshold: fl
                 "accuracy": metrics["accuracy"],
                 "precision": metrics["precision"],
                 "recall": metrics["recall"],
+                "specificity": metrics["specificity"],
+                "balanced_accuracy": metrics["balanced_accuracy"],
                 "f1": metrics["f1"],
                 "auc": metrics["auc"],
+                "pr_auc": metrics["pr_auc"],
             }
         )
     return rows
